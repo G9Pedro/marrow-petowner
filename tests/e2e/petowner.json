@@ -1,0 +1,555 @@
+{
+ "version": 1,
+ "id": "petowner",
+ "title": "The owner of a tamed wolf, named above it",
+ "description": "Pictures and a live check of petowner.",
+ "mods": [
+  "petowner"
+ ],
+ "mc_versions": [
+  "26.4.1"
+ ],
+ "strict_input": false,
+ "strict_logs": false,
+ "seed": "0x6D6172726F77",
+ "seed_u64": 120265299357559,
+ "viewport": [
+  1280,
+  720
+ ],
+ "gui_scale": 2,
+ "env": {
+  "ALSOFT_DRIVERS": "null"
+ },
+ "options": {
+  "tutorialStep": "none",
+  "narrator": 0,
+  "soundCategory_master": 0,
+  "guiScale": 2,
+  "overrideWidth": 1280,
+  "overrideHeight": 720,
+  "renderClouds": "false",
+  "graphicsMode": 1,
+  "bobView": false,
+  "fov": 70,
+  "gamma": 0.5,
+  "pauseOnLostFocus": false
+ },
+ "world": {
+  "name": "live_petowner",
+  "preset": "superflat",
+  "mode": "creative",
+  "cheats": true,
+  "time": 6000,
+  "weather": "clear"
+ },
+ "preamble": [
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule send_command_feedback false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule command_block_output false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule show_advancement_messages false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule advance_time false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule advance_weather false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_mobs false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_phantoms false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_wandering_traders false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule spawn_patrols false"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamerule immediate_respawn true"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/time set 6000"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/weather clear 1000000"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/difficulty peaceful"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/gamemode creative @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/clear @p"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/kill @e[type=!minecraft:player]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/recipe give @p *"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -16,
+     63,
+     -16
+    ],
+    "max": [
+     16,
+     63,
+     16
+    ],
+    "id": "minecraft:smooth_stone"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "fill_blocks",
+    "min": [
+     -16,
+     64,
+     -16
+    ],
+    "max": [
+     16,
+     76,
+     16
+    ],
+    "id": "minecraft:air"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "select_hotbar",
+    "slot": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 15,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 4
+   }
+  }
+ ],
+ "steps": [
+  {
+   "type": "wait_state",
+   "field": "client.ready",
+   "value": true,
+   "timeout_ms": 60000,
+   "poll_ms": 50
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -14 63 2 14 63 16 minecraft:grass_block"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -1 63 1 1 63 9 minecraft:dirt_path"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill -12 64 14 12 64 14 minecraft:oak_leaves[persistent=true]"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/place feature minecraft:oak -9 64 10"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/place feature minecraft:oak 8 64 11"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/place feature minecraft:oak -4 64 15"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/place feature minecraft:oak 12 64 6"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/place feature minecraft:oak -12 64 5"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 6 minecraft:poppy"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 3 64 7 minecraft:dandelion"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -5 64 8 minecraft:cornflower"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 5 64 5 minecraft:poppy"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock -3 64 10 minecraft:oxeye_daisy"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 4 64 10 minecraft:allium"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/fill 3 64 9 3 65 9 minecraft:oak_fence"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/setblock 3 66 9 minecraft:lantern"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon minecraft:wolf 0.5 64 3.5 {NoAI:1b,Rotation:[180f,0f],Tags:[pet]}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/summon minecraft:pig 12 64 -12 {NoAI:1b,Tags:[stranger]}"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/data modify entity @e[tag=pet,limit=1] Owner set from entity @p UUID"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "teleport",
+    "pos": [
+     0.5,
+     64,
+     0.5
+    ],
+    "yaw": 0,
+    "pitch": 20,
+    "dim": 0
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 4
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "cover.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "cmd",
+    "text": "/data modify entity @e[tag=pet,limit=1] Owner set from entity @e[tag=stranger,limit=1] UUID"
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 40
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "ticks": 3
+   }
+  },
+  {
+   "method": "POST",
+   "path": "/wait",
+   "body": {
+    "frames": 6
+   }
+  },
+  {
+   "method": "GET",
+   "path": "/screenshot?stage=final",
+   "expect_status": 200,
+   "expect_content_type": "image/png",
+   "save": "offline.png"
+  },
+  {
+   "method": "POST",
+   "path": "/act",
+   "body": {
+    "type": "quit"
+   }
+  }
+ ],
+ "assertions": [
+  {
+   "type": "pixel_sanity",
+   "file": "cover.png"
+  },
+  {
+   "type": "pixel_sanity",
+   "file": "offline.png"
+  },
+  {
+   "type": "region_pixel_delta",
+   "a": "cover.png",
+   "b": "offline.png",
+   "region": [
+    460,
+    230,
+    360,
+    70
+   ],
+   "metric": "d80",
+   "min_pixels": 300
+  }
+ ]
+}

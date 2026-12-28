@@ -1,0 +1,235 @@
+namespace petowner
+
+priv const ME: u64 = 1u64
+priv const FRIEND: u64 = 2u64
+
+priv struct Scene {
+    me: ai.EntityId
+    friend: ai.EntityId
+    wolf: ai.EntityId
+}
+
+priv fn pet(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, x: f64, owner: u64) -> ai.EntityId {
+    let wolf: ai.EntityId = marrow.sim_add_entity(sim, "minecraft:wolf", 0i32, marrow.Vec3d { x, y: 64.0f64, z: 3.0f64 }, 0.3f32, 0.85f32, 8.0f32)
+    marrow.sim_set_entity_flags(sim, wolf, marrow.ENTITY_FLAG_TAMED)
+    marrow.sim_set_entity_owner_uuid(sim, wolf, .Some((0u64, owner)))
+    wolf
+}
+
+/// You, a friend and the friend's wolf.
+priv fn world(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> Scene {
+    let me = marrow.sim_add_player(sim, marrow.LOCAL_PLAYER_ID, 0i32, marrow.Vec3d { x: 0.5f64, y: 64.0f64, z: 0.5f64 })
+    marrow.sim_set_local_player_entity(sim, me)
+    let friend = marrow.sim_add_player(sim, 7u32, 0i32, marrow.Vec3d { x: 5.0f64, y: 64.0f64, z: 5.0f64 })
+    // The friend is on the tab list, whether or not the game has them loaded.
+    let _: bool = marrow.sim_set_player_tab_entry(sim, 0u32, "Me", 0i32, 0u64, ME)
+    let _: bool = marrow.sim_set_player_tab_entry(sim, 1u32, "Friend", 0i32, 0u64, FRIEND)
+    Scene { me, friend, wolf: pet(sim, 2.0f64, FRIEND) }
+}
+
+priv fn look_at(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, target: ai.EntityId) {
+    let v: marrow.PlayerVitals = marrow.player_vitals_empty()
+    v.target_kind = marrow.TARGET_ENTITY
+    v.target_entity = target
+    marrow.sim_set_player_vitals(sim, marrow.LOCAL_PLAYER_ID, .Some(v))
+}
+
+priv fn set(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, key: str, value: str) {
+    provide { marrow.SimHost(sim) } {
+        marrow.Save.cfg_set(key, value)
+        on_config_reload()
+    }
+}
+
+priv fn close(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    provide { marrow.SimHost(sim) } {
+        on_shutdown()
+    }
+}
+
+/// One tick and one frame: the labels drawn.
+priv fn frame(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> Vec<str> {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        st.world_text_draws.clear()
+    })
+    provide { marrow.SimHost(sim) } {
+        on_client_tick()
+        on_world_render_instanced()
+    }
+    std.sync.Shared.with_mutex<marrow.SimState, Vec<str>>(sim, |mut st: marrow.SimState| -> Vec<str> {
+        let out: Vec<str> = []
+        for i in 0u64..st.world_text_draws.len() {
+            out.push(st.world_text_draws[i].text.clone())
+        }
+        out
+    })
+}
+
+test "the pet you look at shows its owner, others do not" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    assert frame(sim).len() == 0u64
+    look_at(sim, s.wolf)
+    let got: Vec<str> = frame(sim)
+    assert got.len() == 1u64
+    assert got[0u64] == "§3Owner: §fFriend§3"
+    look_at(sim, s.friend)
+    assert frame(sim).len() == 0u64
+    close(sim)
+}
+
+test "the translation of the owner line is used" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        let text: Vec<u8> = std.bytes.of_str("%s gehoert dies")
+        let _ = st.locale.insert(marrow.channel_hash("text.petowner.message.owner"), move text)
+    })
+    look_at(sim, s.wolf)
+    let got: Vec<str> = frame(sim)
+    assert got[0u64] == "§3§fFriend§3 gehoert dies"
+    close(sim)
+}
+
+test "your own pet shows your name, an offline owner or none shows nothing" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    let mine: ai.EntityId = pet(sim, 4.0f64, ME)
+    look_at(sim, mine)
+    let got: Vec<str> = frame(sim)
+    assert got[0u64] == "§3Owner: §fMe§3"
+    look_at(sim, s.wolf)
+    marrow.sim_set_entity_owner_uuid(sim, s.wolf, .Some((0u64, 99u64)))
+    assert frame(sim).len() == 0u64
+    marrow.sim_set_entity_owner_uuid(sim, s.wolf, .None)
+    assert frame(sim).len() == 0u64
+    close(sim)
+}
+
+test "an arrow with an owner is no pet, and neither is the horse you ride" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    look_at(sim, s.wolf)
+    marrow.sim_set_entity_flags(sim, s.wolf, 0u32)
+    assert frame(sim).len() == 0u64
+    marrow.sim_set_entity_flags(sim, s.wolf, marrow.ENTITY_FLAG_TAMED)
+    assert frame(sim).len() == 1u64
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        let _: bool = marrow.sim_entity_mount_locked(mut st, s.me, s.wolf, 0u32)
+    })
+    assert frame(sim).len() == 0u64
+    close(sim)
+}
+
+test "always show labels every pet near, each over its own animal" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    let _: ai.EntityId = pet(sim, 6.0f64, ME)
+    let _: ai.EntityId = pet(sim, 500.0f64, ME)
+    set(sim, "alwaysShow", "true")
+    assert frame(sim).len() == 2u64
+    let high: bool = std.sync.Shared.with_mutex<marrow.SimState, bool>(sim, |mut st: marrow.SimState| -> bool {
+        let p: [f64; 3] = st.world_text_draws[0u64].cmd.pos
+        p[1u64] > 64.9f64 && p[1u64] < 65.1f64
+    })
+    assert high
+    marrow.sim_set_local_player_entity(sim, ai.ENTITY_NULL)
+    assert frame(sim).len() == 0u64
+    close(sim)
+}
+
+priv fn bind(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    let name: u64 = marrow.channel_hash("key.petowner.hide")
+    let info: marrow.KeybindInfo = marrow.keybind_info_empty()
+    info.id_hash = name
+    info.key_code = 11i32
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        marrow.sim_set_keybinds(mut st, [marrow.SimKeybindEntry {
+            info
+            def_id_hash: marrow.channel_hash("petowner:hide")
+            name_key: "key.petowner.hide"
+            display_name: ""
+            category_key: ""
+            category_label: ""
+            key_name: ""
+            key_label: ""
+            default_key_name: ""
+            default_key_label: ""
+        }])
+    })
+}
+
+priv fn key(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>, down: bool) {
+    std.sync.Shared.with_mutex<marrow.SimState, ()>(sim, |mut st: marrow.SimState| {
+        marrow.sim_set_keybind(mut st, marrow.channel_hash("petowner:hide"), down)
+    })
+}
+
+priv fn next_frame(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    provide { marrow.SimHost(sim) } {
+        marrow.sim_advance_frame(sim)
+    }
+}
+
+priv fn messages(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) -> u64 {
+    std.sync.Shared.with_mutex<marrow.SimState, u64>(sim, |mut st: marrow.SimState| -> u64 { st.local_messages.len() })
+}
+
+test "a bound key hides and shows in toggle mode and says so" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    look_at(sim, s.wolf)
+    bind(sim)
+    assert frame(sim).len() == 1u64
+    key(sim, true)
+    assert frame(sim).len() == 0u64
+    assert messages(sim) == 1u64
+    next_frame(sim)
+    key(sim, false)
+    assert frame(sim).len() == 0u64
+    key(sim, true)
+    assert frame(sim).len() == 1u64
+    assert messages(sim) == 2u64
+    close(sim)
+}
+
+test "in hold mode owners show while the key is held, and always while it is unbound" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    look_at(sim, s.wolf)
+    set(sim, "keybindMode", "HOLD")
+    assert frame(sim).len() == 1u64
+    bind(sim)
+    assert frame(sim).len() == 0u64
+    key(sim, true)
+    assert frame(sim).len() == 1u64
+    next_frame(sim)
+    key(sim, false)
+    assert frame(sim).len() == 0u64
+    close(sim)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn quiet(sim: std.sync.Shared<std.sync.Mutex<marrow.SimState>>) {
+    provide { marrow.SimHost(sim) } {
+        for _ in 0u32..100u32 {
+            on_world_render_instanced()
+        }
+    }
+}
+
+test "a frame with no label allocates nothing" {
+    let sim = marrow.sim_new()
+    defer marrow.sim_close(move sim)
+    let s: Scene = world(sim)
+    let _: Vec<str> = frame(sim)
+    quiet(sim)
+    close(sim)
+}

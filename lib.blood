@@ -1,0 +1,313 @@
+// Written new in Blood after the behaviour of PotatoPresident/PetOwner (MIT).
+namespace petowner
+
+/// Most owners shown at once.
+pub const MAX_SHOWN: u64 = 32u64
+/// With "always show", pets are looked for this often.
+priv const SEARCH_TICKS: u32 = 10u32
+/// Minecraft draws name tags this far.
+priv const RANGE: f64 = 64.0f64
+/// Minecraft's size of name tag text, in blocks per font pixel.
+priv const TEXT_SCALE: f32 = 0.025f32
+/// Just under the place of the name tag.
+priv const LIFT: f64 = 0.15f64
+
+/// The settings screen Marrow draws.
+pub fn config_schema() -> content.CfgSchema {
+    let s: content.CfgSchema = content.CfgSchema.for_mod("petowner")
+    let modes: [str; 2] = ["TOGGLE", "HOLD"]
+    option(mut s, content.CfgField.choice("keybindMode", modes, "TOGGLE"))
+    option(mut s, content.CfgField.flag("alwaysShow", false))
+    option(mut s, content.CfgField.flag("showKeybindMessage", true))
+    s
+}
+
+priv fn option(mut s: content.CfgSchema, move field: content.CfgField) {
+    let key: str = field.key.clone()
+    content.CfgSchema.add(mut s, field.client().with_label("petowner.midnightconfig.$key"))
+}
+
+/// Upstream's key, unbound until the player binds it.
+pub fn register_content(mut pack: content.ContentPackBuilder) {
+    content.ContentPackBuilder.add_keybind(mut pack, "petowner", "hide", "petowner:keys", content.KeybindDef {
+        id_hash: 0u64
+        name_off: 0u32
+        name_len: 0u32
+        category_off: 0u32
+        category_len: 0u32
+        default_key: 0u16
+        mod_mask: 0u16
+        context: content.KEYCTX_INGAME
+        key_type: content.KEYTYPE_KEYBOARD
+    })
+}
+
+priv struct State {
+    hold: bool
+    always: bool
+    messages: bool
+    /// Owners are not hidden by the key.
+    enabled: bool
+    /// The key has a key or button bound to it.
+    bound: bool
+    revision: u64
+    /// Ticks until the next search for pets.
+    wait: u32
+    near: Vec<ai.EntityId>
+    /// The pets labelled now, with one command each.
+    pets: Vec<ai.EntityId>
+    heights: Vec<f64>
+    cmds: Vec<marrow.WorldTextCmd>
+    pool: Vec<u8>
+}
+
+priv fn fresh() -> std.Box<State> needs { marrow.Save } {
+    let mode: str = marrow.Save.cfg_get("keybindMode", "TOGGLE")
+    std.Box.new<State>(State {
+        hold: mode == "HOLD"
+        always: marrow.cfg_bool("alwaysShow", false)
+        messages: marrow.cfg_bool("showKeybindMessage", true)
+        enabled: true
+        bound: false
+        revision: 0u64
+        wait: 0u32
+        near: []
+        pets: []
+        heights: []
+        cmds: []
+        pool: []
+    })
+}
+
+priv fn clear(mut st: State) {
+    st.pets.clear()
+    st.heights.clear()
+    st.cmds.clear()
+    st.pool.clear()
+}
+
+/// Looks up whether the key is bound, when the bindings have changed.
+priv fn watch_binding(mut st: State) needs { marrow.Input } {
+    let revision: u64 = marrow.Input.keybinds_revision()
+    if revision == st.revision {
+        return
+    }
+    st.revision = revision
+    st.bound = false
+    let name: u64 = marrow.channel_hash("key.petowner.hide")
+    let one: [marrow.KeybindInfo; 1] = [marrow.keybind_info_empty()]
+    for i in 0u32..marrow.Input.keybind_count() {
+        if marrow.Input.keybinds(i, mut one) == 1u32 && one[0u64].id_hash == name {
+            st.bound = one[0u64].key_code != 0i32
+            return
+        }
+    }
+}
+
+priv fn tell(on: bool) needs { marrow.Ui } {
+    let key: str = if on { "enabled" } else { "disabled" }
+    let color: str = if on { "green" } else { "red" }
+    let _: bool = marrow.Ui.add_client_message(
+        "{\"translate\":\"text.petowner.message.$key\",\"bold\":true,\"color\":\"$color\"}",
+        marrow.MSG_KIND_ACTIONBAR | marrow.MSG_FLAG_JSON
+    )
+}
+
+/// Upstream's toggle and hold modes. Without a bound key owners always show.
+priv fn keys(mut st: State) needs { marrow.Input, marrow.Ui } {
+    watch_binding(mut st)
+    if !st.bound {
+        st.enabled = true
+        return
+    }
+    let key: u64 = marrow.channel_hash("petowner:hide")
+    if st.hold {
+        let down: bool = marrow.Input.keybind_down(key)
+        let changed: bool = down != st.enabled
+        st.enabled = down
+        // Upstream says it on every tick held, and once on a tap.
+        if st.messages && (down || (changed && marrow.Input.keybind_just_pressed(key))) {
+            tell(down)
+        }
+        return
+    }
+    if marrow.Input.keybind_just_pressed(key) {
+        st.enabled = !st.enabled
+        if st.messages {
+            tell(st.enabled)
+        }
+    }
+}
+
+/// The text before and after the name in the translation of `Owner: %s`, in upstream's colours.
+priv fn owner_text(name: str) -> str needs { marrow.Assets } {
+    let raw: [u8; 128] = [0u8; 128]
+    let n: u64 = marrow.Assets.localize(marrow.channel_hash("text.petowner.message.owner"), mut raw).to_u64()
+    let format: str = if n > 0u64 && n <= 128u64 {
+        std.text.from_utf8_lossy(raw[0u64..n])
+    } else {
+        "Owner: %s"
+    }
+    let i: u64 = format.find("%s") ?? format.len()
+    if i >= format.len() {
+        return "§3$format §f$name"
+    }
+    let head: str = format[0u64..i].clone()
+    let tail: str = format[(i + 2u64)..format.len()].clone()
+    "§3$head§f$name§3$tail"
+}
+
+/// The owner's name as the tab list shows it: every online player, near or far. Nothing is asked
+/// over the web.
+priv fn owner_name(pet: ai.EntityId) -> str needs { marrow.WorldRead, marrow.Ui } {
+    let .Some((hi, lo)) = marrow.WorldRead.entity_owner_uuid(pet) else { return "" }
+    let raw: [u8; 128] = [0u8; 128]
+    for i in 0u32..marrow.PLAYER_TAB_MAX_ENTRIES {
+        let .Some((len, _, a, b)) = marrow.Ui.player_tab_entry(i, mut raw) else { break }
+        if a == hi && b == lo {
+            return std.text.from_utf8_lossy(raw[0u64..std.num.min(len.to_u64(), 128u64)])
+        }
+    }
+    ""
+}
+
+/// Labels `pet` when it is a tamed animal whose owner can be named.
+priv fn label(mut st: State, pet: ai.EntityId, me: ai.EntityId, dim: i32) needs { marrow.WorldRead, marrow.Ui, marrow.Assets } {
+    if st.pets.len() >= MAX_SHOWN {
+        return
+    }
+    let .Some(info) = marrow.WorldRead.entity_get(pet) else { return }
+    if info.dim != dim || (info.flags & marrow.ENTITY_FLAG_TAMED) == 0u32 {
+        return
+    }
+    if (info.flags & marrow.ENTITY_FLAG_INVISIBLE_TO_LOCAL) != 0u32 {
+        return
+    }
+    // Not on the animal you ride.
+    let riders: [ai.EntityId; 8] = [ai.ENTITY_NULL; 8]
+    let n: u64 = marrow.WorldRead.entity_passengers(pet, mut riders).to_u64()
+    for i in 0u64..n {
+        if riders[i] == me {
+            return
+        }
+    }
+    let name: str = owner_name(pet)
+    if name.len() == 0u64 {
+        return
+    }
+    let text: str = owner_text(name)
+    let off: u32 = st.pool.len().to_u32()
+    for i in 0u64..text.len() {
+        st.pool.push(text.byte(i))
+    }
+    st.pets.push(pet)
+    st.heights.push(info.bb_max.y - info.pos.y + LIFT)
+    st.cmds.push(marrow.WorldTextCmd {
+        pos: [info.pos.x, info.bb_max.y + LIFT, info.pos.z]
+        quat: [0.0f32, 0.0f32, 0.0f32, 1.0f32]
+        scale: TEXT_SCALE
+        rgba: 0x00AAAAFFu32
+        bg_rgba: 0x00000040u32
+        text_off: off
+        text_len: (st.pool.len() - off.to_u64()).to_u16()
+        block_light: 15u8
+        sky_light: 15u8
+        flags: marrow.WORLD_TEXT_ALIGN_CENTER | marrow.WORLD_TEXT_FLAG_BILLBOARD | marrow.WORLD_TEXT_FLAG_VCENTER | marrow.WORLD_TEXT_FLAG_SEE_THROUGH | marrow.WORLD_TEXT_FLAG_FULLBRIGHT
+        pad: 0u16
+    })
+}
+
+priv fn step(mut st: State) needs { marrow.WorldRead, marrow.Input, marrow.Ui, marrow.Assets } {
+    let me: ai.EntityId = marrow.WorldRead.local_player_entity()
+    if ai.EntityId.is_null(me) {
+        clear(mut st)
+        st.near.clear()
+        st.enabled = true
+        st.wait = 0u32
+        return
+    }
+    keys(mut st)
+    clear(mut st)
+    if !st.enabled {
+        return
+    }
+    if marrow.Ui.hud_bars() is .Some(bars) {
+        if (bars.flags & marrow.HUD_BAR_FLAG_HUD_HIDDEN) != 0u32 {
+            return
+        }
+    }
+    let dim: i32 = marrow.WorldRead.player_dim(marrow.LOCAL_PLAYER_ID)
+    if !st.always {
+        let .Some(v) = marrow.WorldRead.player_vitals(marrow.LOCAL_PLAYER_ID) else { return }
+        if v.target_kind == marrow.TARGET_ENTITY {
+            label(mut st, v.target_entity, me, dim)
+        }
+        return
+    }
+    if st.wait == 0u32 {
+        st.wait = SEARCH_TICKS
+        st.near.clear()
+        let at: marrow.Vec3d = marrow.entity_pos(me) ?? marrow.WorldRead.player_pos(marrow.LOCAL_PLAYER_ID)
+        let found: [ai.EntityId; 256] = [ai.ENTITY_NULL; 256]
+        let n: u64 = marrow.WorldRead.entity_query_box(
+            dim,
+            marrow.Vec3d { x: at.x - RANGE, y: at.y - RANGE, z: at.z - RANGE },
+            marrow.Vec3d { x: at.x + RANGE, y: at.y + RANGE, z: at.z + RANGE },
+            mut found
+        ).to_u64()
+        for i in 0u64..n {
+            if marrow.WorldRead.entity_get(found[i]) is .Some(info) {
+                if (info.flags & marrow.ENTITY_FLAG_TAMED) != 0u32 {
+                    st.near.push(found[i])
+                }
+            }
+        }
+    }
+    st.wait -= 1u32
+    for i in 0u64..st.near.len() {
+        label(mut st, st.near[i], me, dim)
+    }
+}
+
+pub fn on_client_tick() needs { marrow.Core, marrow.WorldRead, marrow.Input, marrow.Ui, marrow.Assets, marrow.Save } {
+    let .Some(lease) = marrow.state_claim_client<std.Box<State>>() { fresh() } else { return }
+    defer marrow.state_release<std.Box<State>>(move lease)
+    let v: [State] = std.Box.view_of_mut<State>(mut lease.value)
+    step(mut v[0u64])
+}
+
+/// Moves each label to where its pet is drawn this frame, and draws them.
+priv fn draw(mut st: State) needs { marrow.WorldRead, marrow.Gpu } {
+    if st.pets.len() == 0u64 {
+        return
+    }
+    let camera: marrow.CameraPose = marrow.Gpu.camera_pose()
+    for i in 0u64..st.pets.len() {
+        let cmd: marrow.WorldTextCmd = st.cmds[i]
+        if marrow.WorldRead.entity_placement(st.pets[i], camera.partial_tick) is .Some(at) {
+            cmd.pos = [at.pos[0u64], at.pos[1u64] + st.heights[i], at.pos[2u64]]
+            cmd.scale = TEXT_SCALE
+        } else {
+            // A scale of nothing is not drawn.
+            cmd.scale = 0.0f32
+        }
+        st.cmds[i] = cmd
+    }
+    let _: u32 = marrow.Gpu.world_text_draw(st.cmds.view_of(), st.pool.view_of())
+}
+
+pub fn on_world_render_instanced() needs { marrow.Core, marrow.WorldRead, marrow.Gpu, marrow.Save } {
+    let .Some(lease) = marrow.state_claim_client<std.Box<State>>() { fresh() } else { return }
+    defer marrow.state_release<std.Box<State>>(move lease)
+    let v: [State] = std.Box.view_of_mut<State>(mut lease.value)
+    draw(mut v[0u64])
+}
+
+/// Read the options again at the next tick.
+pub fn on_config_reload() needs { marrow.Core } {
+    marrow.state_drop_client<std.Box<State>>()
+}
+
+pub fn on_shutdown() needs { marrow.Core } {
+    marrow.state_drop_client<std.Box<State>>()
+}

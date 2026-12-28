@@ -1,0 +1,14 @@
+{
+  "petowner.midnightconfig.title": "Pet Owner Config",
+  "petowner.midnightconfig.keybindMode": "Keybind mode (Only when keybind set)",
+  "petowner.midnightconfig.alwaysShow": "Always show owner, even when not looking",
+  "petowner.midnightconfig.showKeybindMessage": "Show keybind messages",
+  "petowner.midnightconfig.enum.KeybindMode.TOGGLE": "Toggle",
+  "petowner.midnightconfig.enum.KeybindMode.HOLD": "Hold",
+  "text.petowner.message.owner": "Owner: %s",
+  "text.petowner.message.error": "Something went wrong",
+  "text.petowner.message.enabled": "Showing Pet Names",
+  "text.petowner.message.disabled": "Hiding Pet Names",
+  "key.category.petowner.keys": "Pet Owner",
+  "key.petowner.hide": "Hide Owner"
+}

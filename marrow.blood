@@ -1,0 +1,23 @@
+// Unofficial Marrow port of PotatoPresident/PetOwner (MIT).
+// Not made by or affiliated with the upstream author.
+Mod {
+    id: "petowner"
+    name: "Pet Owner (Unofficial Marrow Port)"
+    version: "0.0.1"
+    description: "Shows who owns a pet. Unofficial Marrow port of Pet Owner."
+    side: .Client
+    sdk: "^0.3.19"
+    mc: ["26.4.1"]
+    license: "MIT"
+    authors: ["G9Pedro", "potatoboy9999 (upstream)"]
+    icon: "assets/petowner/icon.png"
+    repo: "https://github.com/G9Pedro/marrow-petowner"
+    homepage: "https://github.com/G9Pedro/marrow-petowner"
+    issues: "https://github.com/G9Pedro/marrow-petowner/issues"
+    namespaces: ["petowner"]
+    caps: [.WorldRead, .Render, .Hud, .Input, .Assets, .Save]
+    hooks: [.ClientTick, .WorldRenderInstanced, .ConfigReload, .Shutdown]
+    has_config_screen: true
+    client_config: ["keybindMode", "alwaysShow", "showKeybindMessage"]
+    deps: []
+}
